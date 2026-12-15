@@ -318,7 +318,7 @@
         </div>
     </div>
 
-    <div class="footer-info">MACH3 26v1 BATTENTE INVERTER · APP SIMULATOR v1.01 | DPLUS AUTOMATION</div>
+    <div class="footer-info">MACH3 26v1 BATTENTE INVERTER · APP SIMULATOR v1.02 | DPLUS AUTOMATION</div>
 </div>
 
 <script>
@@ -356,7 +356,7 @@
     const maxVals = { LNG: 3, QRC: 2, MOP: 1, VEL: 4, VRL: 1, SRL: 3, SFA: 4, SFC: 4, SOS: 4, CHA: 4, CON: 1, PEX: 2, ELS: 1, ELT: 1, CAR: 1, INV: 1, LMP: 3, LED: 3, STP: 2, FCS: 2, RST: 1 };
     const DEFAULTS = { LNG: 0, QRC: 0, MOP: 1, VEL: 2, VRL: 1, SRL: 1, SFA: 1, SFC: 2, SOS: 1, CHA: 0, CON: 0, PEX: 2, ELS: 0, ELT: 0, CAR: 0, INV: 0, LMP: 3, LED: 3, STP: 1, FCS: 0, RST: 0 };
     const langCodes = ["IT", "EN", "ES", "FR"];
-    const qrCodes = ["M01", "M02", "M03"];
+    const qrCodes = ["AZ", "FF", "SD"];
     let config = Object.assign({}, DEFAULTS);
     try { const s = JSON.parse(store.get(K_CFG) || 'null'); if (s) config = Object.assign(config, s); } catch (e) {}
     Object.keys(maxVals).forEach(k => { if (!(config[k] >= 0 && config[k] <= maxVals[k])) config[k] = DEFAULTS[k]; });
@@ -374,7 +374,7 @@
             SAVE_MSG: "B: valore successivo · A: parametro successivo. A+B per 5 s per salvare.",
             LABELS: {
                 LNG: ["Lingua sistema", "IT: Italiano | EN: English | ES: Español | FR: Français"],
-                QRC: ["Codice prodotto", "Modello motore: M01 | M02 | M03 (codici da definire)."],
+                QRC: ["Codice prodotto", "Modello motore: AZ | FF | SD."],
                 MOP: ["Modalità operativa", "SIN: braccio singolo (1 anta) | DOP: braccio doppio (2 ante)."],
                 VEL: ["Velocità motore", "Tempo per aprire 90°: 00: 24 s | 01: 20 s | 02: 17 s | 03: 14 s | 04: 12 s"],
                 VRL: ["Velocità rallentamento", "00: 50% di VEL | 01: 75% di VEL"],
@@ -401,7 +401,7 @@
             SAVE_MSG: "B: next value · A: next parameter. Hold A+B for 5 s to save.",
             LABELS: {
                 LNG: ["System language", "IT: Italian | EN: English | ES: Spanish | FR: French"],
-                QRC: ["Product code", "Motor model: M01 | M02 | M03 (codes to be defined)."],
+                QRC: ["Product code", "Motor model: AZ | FF | SD."],
                 MOP: ["Operating mode", "SIN: single arm (1 leaf) | DOP: double arm (2 leaves)."],
                 VEL: ["Motor speed", "Time to open 90°: 00: 24 s | 01: 20 s | 02: 17 s | 03: 14 s | 04: 12 s"],
                 VRL: ["Slow speed", "00: 50% of VEL | 01: 75% of VEL"],
