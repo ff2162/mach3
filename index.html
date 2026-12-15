@@ -318,7 +318,7 @@
         </div>
     </div>
 
-    <div class="footer-info">MACH3 26v1 BATTENTE INVERTER · APP SIMULATOR v1.00 | DPLUS AUTOMATION</div>
+    <div class="footer-info">MACH3 26v1 BATTENTE INVERTER · APP SIMULATOR v1.01 | DPLUS AUTOMATION</div>
 </div>
 
 <script>
@@ -835,7 +835,7 @@
     // ===================== TELEMETRIA =====================
     function stateText(slow) {
         const it = IT();
-        if (mode === "AA") return (it ? "Autoapprendimento AA" : "Auto-learning AA") + Math.max(1, Math.floor(aaPhase));
+        if (mode === "AA") return (it ? "Autoapprendimento AA" : "Auto-learning AA") + Math.max(1, Math.floor(aaPhase)) + (aaPhase < 2 ? (it ? ' · apertura (se chiude, premi A)' : ' · opening (if it closes, press A)') : (it ? ' · misura chiusura' : ' · closing time'));
         switch (gateState) {
             case "CLOSED": return it ? "Chiuso (FCC)" : "Closed (FCC)";
             case "OPEN": return it ? (excludeAutoClose ? "Aperto (CHA esclusa)" : (isPedestrian ? "Aperto pedonale (anta 1)" : "Aperto")) : (excludeAutoClose ? "Open (auto close off)" : (isPedestrian ? "Pedestrian open (leaf 1)" : "Open"));
@@ -915,22 +915,50 @@
     }
 
     // ===================== AUTOAPPRENDIMENTO (B 5 s) =====================
+    // Sequenza: ante a meta' corsa -> scelta codice QRC -> AA1 apertura a velocita' ridotta
+    // (se il motore e' cablato al contrario le ante chiudono: A inverte il senso e le manda in apertura)
+    // -> arrivate in apertura ripartono in chiusura (AA2) e si contano i secondi del tempo di chiusura.
+    let simMotorRev = false;               // solo simulatore: motore collegato al contrario
+    function aaMidPosition() {             // ante a meta' corsa all'ingresso nell'autoapprendimento
+        isPedestrian = false; leaves.forEach((l, i) => { l.a = i < nLeaves() ? 0.5 : 0; l.moving = false; }); lockState = 'open';
+        gateState = "STOPPED"; lastDir = "CLOSING";
+    }
+    function aaInfo() {
+        const it = IT(), rev = simMotorRev;
+        if (aaPhase < 2) infoText.innerHTML = `<b style="color:var(--lamp-yellow); font-size:14px;">AA1 · ${it ? 'Ricerca apertura' : 'Finding the open position'}</b><br><br>${it ? 'Le ante devono muoversi <b>in apertura</b> a velocità ridotta.' : 'The leaves must move <b>opening</b> at reduced speed.'}<br>${it ? 'Se invece chiudono, premi <b>A</b>: la centralina inverte il senso del motore e le manda in apertura.' : 'If they close instead, press <b>A</b>: the board reverses the motor and sends them opening.'}${rev ? `<br><br><small style="color:var(--red);">${it ? 'Simulazione: motore collegato al contrario.' : 'Simulation: motor wired in reverse.'}</small>` : ''}`;
+        else infoText.innerHTML = `<b style="color:var(--lamp-yellow); font-size:14px;">AA2 · ${it ? 'Misura tempo di chiusura' : 'Measuring closing time'}</b><br><br>${it ? 'Ante aperte: ora richiudono a velocità ridotta.<br>Il display conta i secondi fino alla battuta di chiusura.' : 'Leaves open: now closing at reduced speed.<br>The display counts the seconds up to the closed stop.'}`;
+    }
+    function qrPromptInfo(extra) {
+        const it = IT();
+        infoText.innerHTML = `<b style="color:var(--lamp-yellow); font-size:14px;">QRC · ${it ? 'Autoapprendimento' : 'Auto-learning'}</b><br>${extra ? extra + '<br>' : ''}<br>${it ? 'Ante a metà corsa. Seleziona il modello motore (B), poi conferma con A.<br>AA1: le ante vanno in apertura a velocità ridotta (se chiudono, premi A per invertire).<br>AA2: arrivate in apertura ripartono in chiusura e il display conta i secondi del tempo di chiusura.' : 'Leaves at mid-travel. Select the motor model (B), then confirm with A.<br>AA1: the leaves open at reduced speed (if they close, press A to reverse).<br>AA2: once open they close again and the display counts the closing time in seconds.'}<br><br><label style="font-size:11px; color:#aaa; cursor:pointer;"><input type="checkbox" id="simMotorRev" ${simMotorRev ? 'checked' : ''}> ${it ? 'Simula motore collegato al contrario' : 'Simulate motor wired in reverse'}</label><br><small style="color:#888;">${it ? 'B: scegli · A: conferma e avvia' : 'B: select · A: confirm and start'}</small>`;
+    }
     function startAA() {
         clearTimeout(configTimeout); store.set(K_CFG, JSON.stringify(config));
+        const cb = document.getElementById('simMotorRev'); simMotorRev = !!(cb && cb.checked);
         mode = "AA"; aaPhase = 1; show('AA1'); playBeep(1);
-        isPedestrian = false; leaves.forEach((l, i) => { l.a = i < nLeaves() ? 0.4 : 0; l.moving = false; }); lockState = 'open';
-        runGate("CLOSING", false);
+        if (leaves.slice(0, nLeaves()).some(l => Math.abs(l.a - 0.5) > 0.01)) aaMidPosition();
+        aaInfo();
+        // la centralina comanda l'apertura: con il motore al contrario le ante chiudono
+        runGate(simMotorRev ? "CLOSING" : "OPENING", false);
+    }
+    function aaInvert() {                  // A durante AA1: inverte il senso del motore
+        if (mode !== "AA" || aaPhase >= 2) return false;
+        if (gateState === "OPENING") return true;     // va gia' in apertura: nessuna inversione
+        playBeep(1); simMotorRev = false; show('INV');
+        setTimeout(() => { if (mode === "AA" && aaPhase === 1) show('AA1'); }, 800);
+        aaInfo(); runGate("OPENING", false);
+        return true;
     }
     function aaStep(ns) {
         toggleFlash(false); gateState = ns === "OPENING" ? "OPEN" : "CLOSED";
-        if (aaPhase === 1) {           // ante chiuse sulle battute: parte la misura in apertura
-            aaPhase = 1.5;
-            aaTimeout = setTimeout(() => { aaPhase = 2; aaClock = 0; show('00'); runGate("OPENING", false); }, 1500);
-        } else if (aaPhase === 2) {    // misura completata, si richiude
+        if (aaPhase === 1) {
+            if (ns === "CLOSING") {        // motore al contrario e nessuno ha premuto A: ante ferme in battuta di chiusura
+                show('AA1', 1); return;    // si attende A per invertire e andare in apertura
+            }
+            aaPhase = 1.5;                 // arrivate in apertura: breve pausa e si riparte in chiusura misurando
+            aaTimeout = setTimeout(() => { aaPhase = 2; aaClock = 0; show('00'); aaInfo(); runGate("CLOSING", false); }, 1500);
+        } else if (aaPhase === 2) {        // battuta di chiusura: tempo di chiusura misurato
             learn.t1 = leaves[0].t / 2; learn.t2 = nLeaves() === 2 ? leaves[1].t / 2 : 0; // tempi a velocita' nominale (misura a meta' velocita')
-            aaPhase = 2.5; show('AA3');
-            aaTimeout = setTimeout(() => { aaPhase = 3; runGate("CLOSING", false); }, 1500);
-        } else if (aaPhase === 3) {
             engageLock(); playBeep(2); learn.done = true; store.set(K_LEARN, JSON.stringify(learn));
             mode = "SAVING"; show('OK!');
             setTimeout(() => { mode = "IDLE"; showIdle(); refreshTable(); }, 2000);
@@ -1020,8 +1048,8 @@
         leaves.forEach(l => { l.a = 0; l.moving = false; }); gateState = "CLOSED"; lastDir = "CLOSING"; isPedestrian = false; lockState = 'locked';
         store.del(K_LEARN); store.set(K_CFG, JSON.stringify(config)); cancellaCodici();
         setTimeout(() => {
-            mode = "QR_PROMPT"; promptQRState = "??"; show('???', 1); refreshTable();
-            infoText.innerHTML = `<b style="color:var(--lamp-yellow); font-size:14px;">QRC</b><br><br>${IT() ? 'Inizializzazione completata.<br>Seleziona il modello motore.' : 'Initialization complete.<br>Select the motor model.'}<br><br><small style="color:#888;">${IT() ? 'B: scegli · A: conferma e avvia l\'autoapprendimento' : 'B: select · A: confirm and start auto-learning'}</small>`;
+            mode = "QR_PROMPT"; promptQRState = "??"; show('???', 1); aaMidPosition(); refreshTable();
+            qrPromptInfo(IT() ? 'Inizializzazione completata.' : 'Initialization complete.');
         }, 1500);
     }
 
@@ -1048,7 +1076,7 @@
         if (!isCombo && mode === "IDLE") holdTimerB = setTimeout(() => {
             if (isCombo) return;
             actionFired = true; clearTimeout(configTimeout); haltMotion(); mode = "QR_PROMPT"; promptQRState = "??"; show('???', 1); playBeep(1);
-            infoText.innerHTML = `<b style="color:var(--lamp-yellow); font-size:14px;">QRC · ${IT() ? 'Autoapprendimento' : 'Auto-learning'}</b><br><br>${IT() ? 'Seleziona prima il modello motore.<br>Poi la centralina: AA1 chiude le ante sulle battute, AA2 apre e misura (anta 1 prima, anta 2 dopo lo sfasamento), AA3 richiude.' : 'Select the motor model first.<br>Then the board: AA1 closes the leaves on the stops, AA2 opens and measures (leaf 1 first, leaf 2 after the delay), AA3 closes again.'}<br><br><small style="color:#888;">${IT() ? 'B: scegli · A: conferma e avvia' : 'B: select · A: confirm and start'}</small>`;
+            aaMidPosition(); qrPromptInfo();
             if (navigator.vibrate) navigator.vibrate(100);
         }, HOLD_AA_MS);
     }
@@ -1062,7 +1090,7 @@
         else if (mode === "EDIT_AT") confermaOpzioneAT();
         else if (mode === "AT_LEARNING") chiudiMemoria();
         else if (mode === "QR_PROMPT") { if (promptQRState === "??") return; startAA(); }
-        else if (mode === "AA") triggerCommand('SBS');
+        else if (mode === "AA") { if (!aaInvert()) triggerCommand('SBS'); }
     }
     function releaseB() {
         if (isEmergencyStop) { isPressedB = false; clearTimeout(holdTimerB); document.getElementById('keyB').classList.remove('btn-active'); return; }
